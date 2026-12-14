@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
@@ -70,6 +70,25 @@ void main() {
       expect(controller.value.position, Duration.zero);
       expect(controller.value.duration, const Duration(seconds: 7, milliseconds: 544));
 
+      await controller.play();
+      await tester.pumpAndSettle(_playDuration);
+      expect(await controller.position, greaterThan(Duration.zero));
+    }, skip: kIsWeb || defaultTargetPlatform != TargetPlatform.android);
+
+    testWidgets('recovers after a failed replacement on Android', (WidgetTester tester) async {
+      await controller.initialize();
+      await controller.setVolume(0);
+      final Directory directory = await (await getTemporaryDirectory()).createTemp();
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/video.mp4');
+      await expectLater(controller.replaceDataSource(file.uri), throwsA(isA<PlatformException>()));
+      expect(controller.value.hasError, isTrue);
+
+      final ByteData bytes = await rootBundle.load(_videoAssetKey);
+      await file.writeAsBytes(bytes.buffer.asUint8List());
+      await controller.replaceDataSource(file.uri);
+      expect(controller.value.hasError, isFalse);
+      expect(controller.value.volume, 0);
       await controller.play();
       await tester.pumpAndSettle(_playDuration);
       expect(await controller.position, greaterThan(Duration.zero));

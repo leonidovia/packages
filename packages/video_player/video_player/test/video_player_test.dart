@@ -677,21 +677,48 @@ void main() {
         expect(controller.value.position, Duration.zero);
       });
 
-      test('reports a platform failure before any new events arrive', () async {
+      Future<void> checkRecovery(int playerId) async {
+        final Future<void> retry = controller.replaceDataSource(Uri.file('/valid.mp4'));
+        expect(controller.value.hasError, isFalse);
+        expect(controller.value.isInitialized, isFalse);
+        sendInitialized();
+        await retry;
+        expect(controller.playerId, playerId);
+        expect(controller.value.isInitialized, isTrue);
+        expect(controller.value.volume, 0);
+        expect(controller.value.isLooping, isTrue);
+        expect(controller.value.playbackSpeed, 1.5);
+        expect(fakeVideoPlayerPlatform.nextPlayerId, 1);
+      }
+
+      test('recovers when the platform rejects a replacement', () async {
         await controller.initialize();
+        final int playerId = controller.playerId;
+        await controller.setVolume(0);
+        await controller.setLooping(true);
+        await controller.setPlaybackSpeed(1.5);
         final error = PlatformException(code: 'VideoError', message: 'Invalid source');
         fakeVideoPlayerPlatform.replacementError = error;
         await expectLater(controller.replaceDataSource(_localhostUri), throwsA(same(error)));
         expect(controller.value.errorDescription, error.message);
+        fakeVideoPlayerPlatform.replacementError = null;
+        await checkRecovery(playerId);
       });
 
-      test('reports an error loading the new source', () async {
+      test('recovers when loading the new source fails', () async {
         await controller.initialize();
+        final int playerId = controller.playerId;
+        await controller.setVolume(0);
+        await controller.setLooping(true);
+        await controller.setPlaybackSpeed(1.5);
         final Future<void> loading = controller.replaceDataSource(Uri.file('/missing.mp4'));
         final error = PlatformException(code: 'VideoError', message: 'File not found');
         fakeVideoPlayerPlatform.streams[controller.playerId]!.addError(error);
         await expectLater(loading, throwsA(same(error)));
         expect(controller.value.errorDescription, error.message);
+        await checkRecovery(playerId);
+        await controller.dispose();
+        await expectLater(controller.replaceDataSource(_localhostUri), throwsStateError);
       });
 
       test('disposal completes a pending replacement with an error', () async {

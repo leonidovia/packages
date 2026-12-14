@@ -674,9 +674,11 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
 
     void errorListener(Object obj) {
       final e = obj as PlatformException;
-      value = VideoPlayerValue.erroneous(e.message!);
-      _timer?.cancel();
       final Completer<void> completer = _pendingReplacement ?? initializingCompleter;
+      _timer?.cancel();
+      value = _pendingReplacement == null
+          ? VideoPlayerValue.erroneous(e.message ?? e.code)
+          : _replacementValue(errorDescription: e.message ?? e.code);
       if (!completer.isCompleted) {
         completer.completeError(obj);
       }
@@ -704,17 +706,21 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   ///
   /// The player pauses and [VideoPlayerValue.isInitialized] becomes false
   /// while loading. The returned future completes when the new video is ready.
-  /// Call [play] to start playback.
+  /// Call [play] to start playback. If loading fails, this method can be
+  /// called again on the same controller.
   ///
-  /// Throws [StateError] if the controller is not initialized or another
-  /// replacement is in progress. Throws [UnsupportedError] if
+  /// Throws [StateError] before initialization finishes, after disposal,
+  /// or while another replacement is in progress. Throws [UnsupportedError] if
   /// [isDataSourceReplacementSupported] returns false.
   Future<void> replaceDataSource(
     Uri uri, {
     Map<String, String> httpHeaders = const <String, String>{},
     platform_interface.VideoFormat? formatHint,
   }) async {
-    if (_isDisposedOrNotInitialized || _pendingReplacement != null) {
+    if (_isDisposed ||
+        _playerId == kUninitializedPlayerId ||
+        (!value.isInitialized && !value.hasError) ||
+        _pendingReplacement != null) {
       throw StateError('The video player must be initialized before replacing its source.');
     }
     if (!isDataSourceReplacementSupported()) {
@@ -737,13 +743,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     _closedCaptionFileFuture = null;
     _closedCaptionFile = null;
     _sortedCaptions = null;
-    value = VideoPlayerValue(
-      duration: Duration.zero,
-      isLooping: value.isLooping,
-      volume: value.volume,
-      playbackSpeed: value.playbackSpeed,
-      preventsDisplaySleepDuringVideoPlayback: value.preventsDisplaySleepDuringVideoPlayback,
-    );
+    value = _replacementValue();
     try {
       await Future.wait<void>(<Future<void>>[
         replacement.future,
@@ -752,13 +752,22 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     } on PlatformException catch (error) {
       // The platform call itself can fail before an event is sent.
       if (!_isDisposed && !value.hasError) {
-        value = VideoPlayerValue.erroneous(error.message ?? error.code);
+        value = _replacementValue(errorDescription: error.message ?? error.code);
       }
       rethrow;
     } finally {
       _pendingReplacement = null;
     }
   }
+
+  VideoPlayerValue _replacementValue({String? errorDescription}) => VideoPlayerValue(
+    errorDescription: errorDescription,
+    duration: Duration.zero,
+    isLooping: value.isLooping,
+    volume: value.volume,
+    playbackSpeed: value.playbackSpeed,
+    preventsDisplaySleepDuringVideoPlayback: value.preventsDisplaySleepDuringVideoPlayback,
+  );
 
   @override
   Future<void> dispose() async {
