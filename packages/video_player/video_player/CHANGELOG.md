@@ -1,6 +1,7 @@
 ## 2.15.0
 
 * Adds `VideoPlayerController.replaceDataSource` to change videos on Android without recreating the player.
+* Updates minimum supported SDK version to Flutter 3.47/Dart 3.13.
 * Updates README to reflect currently supported OS versions for the latest
   versions of the endorsed iOS and macOS platform implementations.
   * Applications built with older versions of Flutter will continue to

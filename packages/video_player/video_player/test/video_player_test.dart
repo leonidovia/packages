@@ -2143,25 +2143,27 @@ void main() {
       final controller = VideoPlayerController.networkUrl(_localhostUri);
       await controller.initialize();
 
-      fakeVideoPlayerPlatform
-          .setVideoTracksForPlayer(controller.playerId, <platform_interface.VideoTrack>[
-            const platform_interface.VideoTrack(
-              id: '0_0',
-              isSelected: true,
-              label: '1080p',
-              bitrate: 5000000,
-              width: 1920,
-              height: 1080,
-            ),
-            const platform_interface.VideoTrack(
-              id: '0_1',
-              isSelected: false,
-              label: '720p',
-              bitrate: 2500000,
-              width: 1280,
-              height: 720,
-            ),
-          ]);
+      fakeVideoPlayerPlatform.setVideoTracksForPlayer(
+        controller.playerId,
+        <platform_interface.VideoTrack>[
+          const platform_interface.VideoTrack(
+            id: '0_0',
+            isSelected: true,
+            label: '1080p',
+            bitrate: 5000000,
+            width: 1920,
+            height: 1080,
+          ),
+          const platform_interface.VideoTrack(
+            id: '0_1',
+            isSelected: false,
+            label: '720p',
+            bitrate: 2500000,
+            width: 1280,
+            height: 720,
+          ),
+        ],
+      );
 
       final List<VideoTrack> tracks = await controller.getVideoTracks();
 

@@ -87,8 +87,7 @@ void main() {
     expect(
       fakeVideoPlayerPlatform.videoPlayerOptions.last?.backBufferDurationMs,
       expectedBackBufferDurationMs,
-      reason:
-          'backBufferDurationMs must be forwarded to the platform via VideoCreationOptions.videoPlayerOptions',
+      reason: 'backBufferDurationMs must be forwarded to the platform via VideoCreationOptions.videoPlayerOptions',
     );
   });
 }

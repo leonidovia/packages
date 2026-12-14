@@ -298,9 +298,8 @@ class _BumbleBeeRemoteVideoState extends State<_BumbleBeeRemoteVideo> {
   late VideoPlayerController _controller;
 
   Future<ClosedCaptionFile> _loadCaptions() async {
-    final String fileContents = await DefaultAssetBundle.of(
-      context,
-    ).loadString('assets/bumble_bee_captions.vtt');
+    final String fileContents = await DefaultAssetBundle.of(context)
+        .loadString('assets/bumble_bee_captions.vtt');
     return WebVTTCaptionFile(fileContents); // For vtt files, use WebVTTCaptionFile
   }
 
