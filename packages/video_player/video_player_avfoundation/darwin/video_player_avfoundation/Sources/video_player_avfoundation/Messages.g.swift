@@ -932,6 +932,7 @@ protocol AVFoundationVideoPlayerApi {
   func createPlatformViewPlayer(options creationOptions: CreationOptions) async throws -> Int64
   func createTexturePlayer(options creationOptions: CreationOptions) async throws
     -> TexturePlayerIds
+  func replaceDataSource(playerId: Int64, options creationOptions: CreationOptions) async throws
   func setMixWithOthers(_ mixWithOthers: Bool) throws
   func fileURLForAsset(name asset: String, package: String?) throws -> String?
 }
@@ -1000,6 +1001,27 @@ class AVFoundationVideoPlayerApiSetup {
       }
     } else {
       createForTextureViewChannel.setMessageHandler(nil)
+    }
+    let replaceDataSourceChannel = FlutterBasicMessageChannel(
+      name:
+        "dev.flutter.pigeon.video_player_avfoundation.AVFoundationVideoPlayerApi.replaceDataSource\(channelSuffix)",
+      binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      replaceDataSourceChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let creationOptionsArg = args[1] as! CreationOptions
+        Task { @MainActor in
+          do {
+            try await api.replaceDataSource(playerId: playerIdArg, options: creationOptionsArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      replaceDataSourceChannel.setMessageHandler(nil)
     }
     let setMixWithOthersChannel = FlutterBasicMessageChannel(
       name:

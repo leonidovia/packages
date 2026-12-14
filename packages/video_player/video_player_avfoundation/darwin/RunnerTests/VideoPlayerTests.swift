@@ -66,6 +66,35 @@ private let hlsAudioTestURI =
     #expect(!textureRegistry.registeredTexture)
   }
 
+  @Test func replacementKeepsPlayerAndObservesOnlyTheNewItem() async throws {
+    let first = AVPlayerItem(asset: AVMutableComposition())
+    let avPlayer = AVPlayer(playerItem: first)
+    let factory = StubAVFactory(player: avPlayer)
+    let plugin = try createInitializedPlugin(avFactory: factory)
+    let ids = try await plugin.createTexturePlayer(
+      options: CreationOptions(uri: mp4TestURI, httpHeaders: [:]))
+    let player = try #require(plugin.playersByIdentifier[ids.playerId])
+    defer { player.dispose() }
+    let listener = StubEventListener()
+    await player.setEventListener(listener)
+    player.setVolume(0)
+    player.play()
+
+    try await plugin.replaceDataSource(
+      playerId: ids.playerId, options: CreationOptions(uri: hlsTestURI, httpHeaders: [:]))
+
+    #expect(plugin.playersByIdentifier[ids.playerId] === player)
+    #expect(player.player === avPlayer)
+    #expect(avPlayer.currentItem === factory.playerItem.avPlayerItem)
+    #expect(!player.isPlaying)
+    #expect(avPlayer.volume == 0)
+    NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: first)
+    #expect(listener.completionCount == 0)
+    NotificationCenter.default.post(
+      name: .AVPlayerItemDidPlayToEndTime, object: avPlayer.currentItem)
+    #expect(listener.completionCount == 1)
+  }
+
   @Test func seekToWhilePausedStartsDisplayLinkTemporarily() async throws {
     let stubDisplayLinkFactory = StubDisplayLinkFactory()
     let mockVideoOutput = TestPixelBufferSource()

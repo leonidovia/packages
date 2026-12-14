@@ -35,6 +35,9 @@ protocol WrappedAVAsset: AnyObject {
 
 /// Protocol for abstracting access to an AVPlayerItem, to enable unit testing.
 protocol WrappedAVPlayerItem: AnyObject {
+  /// The underlying item for calls to AVPlayer.
+  var avPlayerItem: AVPlayerItem { get }
+
   /// Wraps the underlying playerItem's asset property.
   var asset: any WrappedAVAsset { get }
 
@@ -92,8 +95,7 @@ class DefaultAVFactory: WrappedAVObjectFactory {
   }
 
   func player(with playerItem: any WrappedAVPlayerItem) -> AVPlayer {
-    // The default factory always vends Default* implementations, so it is safe to cast back.
-    return AVPlayer(playerItem: (playerItem as! DefaultAVPlayerItem).avPlayerItem)
+    return AVPlayer(playerItem: playerItem.avPlayerItem)
   }
 
   func videoOutput(outputSettings: [String: Any]) -> any PixelBufferSource {

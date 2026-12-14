@@ -78,6 +78,14 @@ class MockAVFoundationVideoPlayerApi extends _i1.Mock implements _i2.AVFoundatio
   ) as _i4.Future<_i2.TexturePlayerIds>);
 
   @override
+  _i4.Future<void> replaceDataSource(int? playerId, _i2.CreationOptions? creationOptions) =>
+      (super.noSuchMethod(
+        Invocation.method(#replaceDataSource, [playerId, creationOptions]),
+        returnValue: _i4.Future<void>.value(),
+        returnValueForMissingStub: _i4.Future<void>.value(),
+      ) as _i4.Future<void>);
+
+  @override
   _i4.Future<void> setMixWithOthers(bool? mixWithOthers) => (super.noSuchMethod(
     Invocation.method(#setMixWithOthers, [mixWithOthers]),
     returnValue: _i4.Future<void>.value(),

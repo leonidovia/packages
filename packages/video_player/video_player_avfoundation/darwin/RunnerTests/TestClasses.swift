@@ -70,6 +70,7 @@ final class TestAsset: WrappedAVAsset {
 }
 
 final class StubPlayerItem: WrappedAVPlayerItem {
+  let avPlayerItem = AVPlayerItem(asset: AVMutableComposition())
   let asset: WrappedAVAsset
   var videoComposition: AVVideoComposition?
 
@@ -269,7 +270,11 @@ final class StubDisplayLinkFactory: DisplayLinkFactory {
     self.onInitialized = onInitialized
   }
 
-  func videoPlayerDidComplete() {}
+  private(set) var completionCount = 0
+
+  func videoPlayerDidComplete() {
+    completionCount += 1
+  }
   func videoPlayerDidEndBuffering() {}
   func videoPlayerDidError(withMessage errorMessage: String) {}
   func videoPlayerDidInitialize(withDuration duration: Int64, size: CGSize) {

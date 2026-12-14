@@ -161,6 +161,25 @@ void main() {
       expect(creationOptions.httpHeaders, headers);
     });
 
+    test('replaces the source on the same player with its own headers', () async {
+      final (AVFoundationVideoPlayer player, MockAVFoundationVideoPlayerApi api, _) =
+          setUpMockPlayer(playerId: 1, textureId: 101);
+      expect(player.isDataSourceReplacementSupported(), isTrue);
+      const uri = 'https://example.com/next.mp4';
+      const headers = <String, String>{'Authorization': 'Bearer token'};
+      await player.replaceDataSource(
+        1,
+        DataSource(sourceType: DataSourceType.network, uri: uri, httpHeaders: headers),
+      );
+      final options =
+          verify(api.replaceDataSource(1, captureAny)).captured.single as CreationOptions;
+      expect(options.uri, uri);
+      expect(options.httpHeaders, headers);
+      final view = player.buildViewWithOptions(const VideoViewOptions(playerId: 1)) as Texture;
+      expect(view.textureId, 101);
+      verifyNoMoreInteractions(api);
+    });
+
     test('create with file', () async {
       final (AVFoundationVideoPlayer player, MockAVFoundationVideoPlayerApi api, _) =
           setUpMockPlayer(playerId: 1, textureId: 101);

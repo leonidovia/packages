@@ -74,9 +74,33 @@ class AVFoundationVideoPlayer extends VideoPlayerPlatform {
 
   @override
   Future<int?> createWithOptions(VideoCreationOptions options) async {
-    final DataSource dataSource = options.dataSource;
-    final VideoViewType viewType = options.viewType;
+    final CreationOptions pigeonCreationOptions = await _creationOptions(options.dataSource);
+    final int playerId;
+    final VideoPlayerViewState state;
+    switch (options.viewType) {
+      case VideoViewType.textureView:
+        final TexturePlayerIds ids = await _api.createForTextureView(pigeonCreationOptions);
+        playerId = ids.playerId;
+        state = VideoPlayerTextureViewState(textureId: ids.textureId);
+      case VideoViewType.platformView:
+        playerId = await _api.createForPlatformView(pigeonCreationOptions);
+        state = const VideoPlayerPlatformViewState();
+    }
+    ensurePlayerInitialized(playerId, state);
 
+    return playerId;
+  }
+
+  @override
+  bool isDataSourceReplacementSupported() => true;
+
+  @override
+  Future<void> replaceDataSource(int playerId, DataSource dataSource) async {
+    final CreationOptions options = await _creationOptions(dataSource);
+    await _api.replaceDataSource(playerId, options);
+  }
+
+  Future<CreationOptions> _creationOptions(DataSource dataSource) async {
     String? uri;
     switch (dataSource.sourceType) {
       case DataSourceType.asset:
@@ -99,24 +123,9 @@ class AVFoundationVideoPlayer extends VideoPlayerPlatform {
         uri = dataSource.uri;
     }
     if (uri == null) {
-      throw ArgumentError('Unable to construct a video asset from $options');
+      throw ArgumentError('Unable to construct a video asset from $dataSource');
     }
-    final pigeonCreationOptions = CreationOptions(uri: uri, httpHeaders: dataSource.httpHeaders);
-
-    final int playerId;
-    final VideoPlayerViewState state;
-    switch (viewType) {
-      case VideoViewType.textureView:
-        final TexturePlayerIds ids = await _api.createForTextureView(pigeonCreationOptions);
-        playerId = ids.playerId;
-        state = VideoPlayerTextureViewState(textureId: ids.textureId);
-      case VideoViewType.platformView:
-        playerId = await _api.createForPlatformView(pigeonCreationOptions);
-        state = const VideoPlayerPlatformViewState();
-    }
-    ensurePlayerInitialized(playerId, state);
-
-    return playerId;
+    return CreationOptions(uri: uri, httpHeaders: dataSource.httpHeaders);
   }
 
   /// Returns the API instance for [playerId], creating it if it doesn't already

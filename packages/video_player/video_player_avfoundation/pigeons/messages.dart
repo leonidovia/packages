@@ -156,6 +156,9 @@ abstract class AVFoundationVideoPlayerApi {
   @async
   @SwiftFunction('createTexturePlayer(options:)')
   TexturePlayerIds createForTextureView(CreationOptions creationOptions);
+  @async
+  @SwiftFunction('replaceDataSource(playerId:options:)')
+  void replaceDataSource(int playerId, CreationOptions creationOptions);
   @SwiftFunction('setMixWithOthers(_:)')
   void setMixWithOthers(bool mixWithOthers);
   @SwiftFunction('fileURLForAsset(name:package:)')

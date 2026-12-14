@@ -96,6 +96,12 @@ class TextureBasedVideoPlayer: VideoPlayer, FlutterTexture {
 
   // MARK: Overrides
 
+  override func attachVideoOutput(to item: AVPlayerItem) {
+    super.attachVideoOutput(to: item)
+    // A replacement starts paused, but its first frame still needs to reach the texture.
+    expectFrame()
+  }
+
   @MainActor override func updatePlayingState() {
     super.updatePlayingState()
     // If the texture is still waiting for an expected frame, the display link needs to keep

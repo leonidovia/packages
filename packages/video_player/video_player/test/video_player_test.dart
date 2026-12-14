@@ -664,6 +664,18 @@ void main() {
         expect(fakeVideoPlayerPlatform.calls, isNot(contains('replaceDataSource')));
       });
 
+      test('a late playing event cannot start the replacement', () async {
+        await controller.initialize();
+        await controller.play();
+        final Future<void> loading = controller.replaceDataSource(Uri.file('/new.mp4'));
+        fakeVideoPlayerPlatform.streams[controller.playerId]!.add(
+          VideoEvent(eventType: VideoEventType.isPlayingStateUpdate, isPlaying: true),
+        );
+        sendInitialized();
+        await loading;
+        expect(controller.value.isPlaying, isFalse);
+      });
+
       test('ignores a pending seek from the previous source', () async {
         await controller.initialize();
         final seek = Completer<void>();

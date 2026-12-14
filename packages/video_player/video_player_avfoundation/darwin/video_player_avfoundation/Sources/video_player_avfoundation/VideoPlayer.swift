@@ -131,18 +131,9 @@ class VideoPlayer: NSObject {
   let pixelBufferSource: PixelBufferSource
   /// The view provider, to obtain view information from.
   let viewProvider: ViewProvider
-  /// The preferred transform for the video. It can be used to handle the rotation of the video.
-  private var preferredTransform: CGAffineTransform = .identity
   /// The target playback speed requested by the plugin client.
   private var targetPlaybackSpeed: Double?
-  /// Indicates whether an "initialized" message has been sent to the current Flutter event listener.
-  ///
-  /// The video player sends an "initialized" message to the event listener when its underlying
-  /// AVPlayerItem is ready to play and the event listener is set to a non-nil value, whichever occurs
-  /// last.
-  ///
-  /// This flag is set to true when the "initialized" message is first sent, and is never set to
-  /// false again.
+  /// Whether the current item has sent its initialization event.
   private var isInitialized = false
 
   private var keyValueObservations: [NSKeyValueObservation] = []
@@ -156,8 +147,6 @@ class VideoPlayer: NSObject {
     viewProvider: ViewProvider
   ) {
     self.viewProvider = viewProvider
-
-    let asset = playerItem.asset
 
     player = avFactory.player(with: playerItem)
     player.actionAtItemEnd = .none
@@ -196,7 +185,11 @@ class VideoPlayer: NSObject {
     super.init()
 
     hostApiBridge = VideoPlayerInstanceBridge(player: self)
+    configureVideoComposition(for: playerItem)
+  }
 
+  private func configureVideoComposition(for playerItem: WrappedAVPlayerItem) {
+    let asset = playerItem.asset
     Task { @MainActor [weak self] in
       do {
         let tracks = try await asset.load(.tracks, isolation: #isolation)
@@ -207,16 +200,16 @@ class VideoPlayer: NSObject {
           guard let self = self else { return }
           if self.disposed { return }
           // Rotate the video by using a videoComposition and the preferredTransform
-          self.preferredTransform = standardizedTrackTransform(
+          let preferredTransform = standardizedTrackTransform(
             transform: transform, size: try await videoTrack.load(.naturalSize))
           // Do not use video composition when it is not needed.
-          if self.preferredTransform.isIdentity || self.disposed { return }
+          if preferredTransform.isIdentity || self.disposed { return }
           // Note:
           // https://developer.apple.com/documentation/avfoundation/avplayeritem/1388818-videocomposition
           // Video composition can only be used with file-based media and is not supported for
           // use with media served using HTTP Live Streaming.
           let composition = try await self.createVideoComposition(
-            transform: self.preferredTransform, asset: asset, videoTrack: videoTrack)
+            transform: preferredTransform, asset: asset, videoTrack: videoTrack)
           if self.disposed { return }
           playerItem.videoComposition = composition
         }
@@ -234,14 +227,16 @@ class VideoPlayer: NSObject {
 
   func setEventListener(_ eventListener: VideoEventListener) async {
     self.eventListener = eventListener
-    // The first time an event listener is set, set up video event listeners to relay status changes
-    // changes to the event listener.
+    await observeCurrentItem()
+  }
+
+  private func observeCurrentItem() async {
     if keyValueObservations.isEmpty && !disposed,
       let item = player.currentItem
     {
-      // If the item is already ready to play, ensure that the intialized event is sent first.
+      // If the item is already ready to play, send the initialized event first.
       await reportStatus(playerItem: item)
-      if disposed { return }
+      guard !disposed, item === player.currentItem else { return }
       // Set up all necessary observers to report video events.
       // In theory these callbacks should all be on the main thread, so could use
       // MainActor.assumeIsolated instead, but for now use Tasks in case they
@@ -252,7 +247,7 @@ class VideoPlayer: NSObject {
           options: [.new]
         ) { [weak self] object, _ in
           Task { @MainActor in
-            guard let self = self else { return }
+            guard let self, object === self.player.currentItem else { return }
             let values = object.loadedTimeRanges.map { rangeValue in
               let range = rangeValue.timeRangeValue
               return PlatformDurationRange(
@@ -270,7 +265,7 @@ class VideoPlayer: NSObject {
           options: [.new]
         ) { [weak self] object, _ in
           Task { @MainActor in
-            guard let self = self else { return }
+            guard let self, object === self.player.currentItem else { return }
             self.updatePlayingState()
             if object.isPlaybackLikelyToKeepUp {
               self.eventListener?.videoPlayerDidEndBuffering()
@@ -305,10 +300,34 @@ class VideoPlayer: NSObject {
         forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
       ) { [weak self] notification in
         MainActor.assumeIsolated {
-          guard let item = notification.object as? AVPlayerItem else { return }
-          self?.itemDidPlayToEndTime(item)
+          guard let self, let item = notification.object as? AVPlayerItem,
+            item === self.player.currentItem
+          else { return }
+          self.itemDidPlayToEndTime(item)
         }
       }
+    }
+  }
+
+  private func removeObservers() {
+    if let playToEndObserver {
+      NotificationCenter.default.removeObserver(playToEndObserver)
+      self.playToEndObserver = nil
+    }
+    keyValueObservations.removeAll()
+  }
+
+  func replaceCurrentItem(with item: WrappedAVPlayerItem) async {
+    pause()
+    removeObservers()
+    if isInitialized {
+      player.currentItem?.remove(pixelBufferSource.videoOutput)
+      isInitialized = false
+    }
+    player.replaceCurrentItem(with: item.avPlayerItem)
+    configureVideoComposition(for: item)
+    if eventListener != nil {
+      await observeCurrentItem()
     }
   }
 
@@ -342,11 +361,12 @@ class VideoPlayer: NSObject {
 
   func seek(to position: Int64) async throws {
     let targetCMTime = CMTime(value: position, timescale: 1000)
+    let item = player.currentItem
     var duration: Int64 = 0
-    if let asset = player.currentItem?.asset {
+    if let asset = item?.asset {
       duration = try await asset.load(.duration).value
     }
-    if disposed { return }
+    guard !disposed, item === player.currentItem else { return }
     // Without adding tolerance when seeking to duration,
     // seek(to:) will never complete, and this call will hang.
     // see issue https://github.com/flutter/flutter/issues/124475.
@@ -364,12 +384,7 @@ class VideoPlayer: NSObject {
     if disposed { return }
     disposed = true
 
-    // Remove all observers.
-    if let playToEndObserver {
-      NotificationCenter.default.removeObserver(playToEndObserver)
-      self.playToEndObserver = nil
-    }
-    keyValueObservations.removeAll()
+    removeObservers()
 
     player.replaceCurrentItem(with: nil)
 
@@ -499,6 +514,10 @@ class VideoPlayer: NSObject {
 
   // MARK: Accessible for subclass
 
+  func attachVideoOutput(to item: AVPlayerItem) {
+    item.add(pixelBufferSource.videoOutput)
+  }
+
   /// Updates the playing state of the video player.
   func updatePlayingState() {
     if !isInitialized { return }
@@ -588,6 +607,7 @@ class VideoPlayer: NSObject {
   }
 
   private func reportStatus(playerItem item: AVPlayerItem) async {
+    guard item === player.currentItem else { return }
     assert(
       eventListener != nil,
       "\(#function) was called when the event listener was not set.")
@@ -596,9 +616,9 @@ class VideoPlayer: NSObject {
       sendFailedToLoadVideoEvent()
     case .readyToPlay:
       if !isInitialized {
-        item.add(pixelBufferSource.videoOutput)
+        attachVideoOutput(to: item)
         await reportInitialized()
-        if disposed { return }
+        guard !disposed, item === player.currentItem else { return }
         updatePlayingState()
       }
     case .unknown:
@@ -659,6 +679,7 @@ class VideoPlayer: NSObject {
     assert(!isInitialized, "\(#function) should only be called once.")
     isInitialized = true
     let duration = await duration()
+    guard currentItem === player.currentItem, currentItem?.status == .readyToPlay else { return }
     eventListener?.videoPlayerDidInitialize(
       withDuration: duration, size: currentItem?.presentationSize ?? .zero)
   }

@@ -611,6 +611,14 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
         return;
       }
 
+      // Playback events already in flight belong to the previous source.
+      if (_pendingReplacement != null &&
+          !value.isInitialized &&
+          (event.eventType == platform_interface.VideoEventType.isPlayingStateUpdate ||
+              event.eventType == platform_interface.VideoEventType.completed)) {
+        return;
+      }
+
       switch (event.eventType) {
         case platform_interface.VideoEventType.initialized:
           final Completer<void> completer = _pendingReplacement ?? initializingCompleter;
@@ -641,9 +649,6 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
           // position=value.duration. Instead of setting the values directly,
           // we use pause() and seekTo() to ensure the platform stops playing
           // and seeks to the last frame of the video.
-          if (_pendingReplacement != null && !value.isInitialized) {
-            break;
-          }
           final platform_interface.DataSource source = _dataSource;
           pause().then((void pauseResult) {
             if (source == _dataSource) {
@@ -692,8 +697,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
 
   /// Whether [replaceDataSource] can be used on this platform.
   ///
-  /// The Android implementation supports replacement. The other bundled
-  /// implementations do not yet support it.
+  /// Support depends on the platform implementation and its version.
   bool isDataSourceReplacementSupported() {
     return _videoPlayerPlatform.isDataSourceReplacementSupported();
   }

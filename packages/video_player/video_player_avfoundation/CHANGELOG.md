@@ -1,3 +1,7 @@
+## 2.13.0
+
+* Adds support for changing the video source without recreating the player.
+
 ## 2.12.6
 
 * Fixes a deprecation warning when building with a macOS 14 or later deployment target.

@@ -219,6 +219,21 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
     return TexturePlayerIds(playerId: playerId, textureId: textureId)
   }
 
+  func replaceDataSource(playerId: Int64, options: CreationOptions) async throws {
+    try await replaceDataSourceInternal(playerId: playerId, options: options)
+  }
+
+  @MainActor private func replaceDataSourceInternal(playerId: Int64, options: CreationOptions)
+    async throws
+  {
+    guard let player = playersByIdentifier[playerId] else {
+      throw PigeonError(
+        code: "video_player", message: "No player with ID \(playerId).", details: nil)
+    }
+    let item = try playerItem(with: options)
+    await player.replaceCurrentItem(with: item)
+  }
+
   func setMixWithOthers(_ mixWithOthers: Bool) throws {
     #if os(iOS)
       let session = avFactory.sharedAudioSession()
