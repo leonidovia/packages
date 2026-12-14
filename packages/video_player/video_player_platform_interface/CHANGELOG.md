@@ -1,5 +1,6 @@
-## NEXT
+## 6.10.0
 
+* Adds `replaceDataSource` and `isDataSourceReplacementSupported` to `VideoPlayerPlatform`.
 * Updates minimum supported SDK version to Flutter 3.44/Dart 3.12.
 
 ## 6.9.0

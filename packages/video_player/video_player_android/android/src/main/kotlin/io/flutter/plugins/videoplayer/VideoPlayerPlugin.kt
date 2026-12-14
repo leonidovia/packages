@@ -5,9 +5,11 @@ package io.flutter.plugins.videoplayer
 
 import android.content.Context
 import android.util.LongSparseArray
+import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.core.util.forEach
 import androidx.core.util.isEmpty
+import androidx.media3.common.util.UnstableApi
 import io.flutter.FlutterInjector
 import io.flutter.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -151,6 +153,16 @@ class VideoPlayerPlugin
 
     registerPlayerInstance(videoPlayer, id, flutterState.binaryMessenger)
     return TexturePlayerIds(id, handle.id())
+  }
+
+  @OptIn(UnstableApi::class)
+  override fun replaceDataSource(playerId: Long, options: CreationOptions) {
+    val player = getPlayer(playerId)
+    val context = checkNotNull(flutterState).applicationContext
+    val asset = videoAssetWithOptions(options)
+    // Each source needs its own factory so it uses only its own HTTP headers.
+    val source = asset.getMediaSourceFactory(context).createMediaSource(asset.mediaItem)
+    player.replaceDataSource(source)
   }
 
   private fun videoAssetWithOptions(options: CreationOptions): VideoAsset {

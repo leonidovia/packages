@@ -63,6 +63,16 @@ class FakeController extends ValueNotifier<VideoPlayerValue> implements VideoPla
   Future<void> initialize() async {}
 
   @override
+  bool isDataSourceReplacementSupported() => false;
+
+  @override
+  Future<void> replaceDataSource(
+    Uri uri, {
+    Map<String, String> httpHeaders = const <String, String>{},
+    VideoFormat? formatHint,
+  }) async {}
+
+  @override
   Future<void> pause() async {}
 
   @override
@@ -569,6 +579,130 @@ void main() {
           expect(controller.value.hasError, equals(false));
         },
       );
+    });
+
+    group('replaceDataSource', () {
+      late VideoPlayerController controller;
+
+      setUp(() {
+        controller = VideoPlayerController.networkUrl(
+          _localhostUri,
+          httpHeaders: const <String, String>{'Authorization': 'original'},
+          formatHint: VideoFormat.dash,
+        );
+        addTearDown(controller.dispose);
+      });
+
+      void sendInitialized() {
+        fakeVideoPlayerPlatform.streams[controller.playerId]!.add(
+          VideoEvent(
+            eventType: VideoEventType.initialized,
+            size: const Size(300, 200),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+
+      test('reuses the player and waits for each new source to initialize', () async {
+        await controller.initialize();
+        final int playerId = controller.playerId;
+        await controller.setVolume(0.5);
+        await controller.setPlaybackSpeed(1.5);
+        await controller.setLooping(true);
+        await controller.seekTo(const Duration(milliseconds: 250));
+        await controller.play();
+
+        final Uri file = Uri.parse('file:///movie.mp4');
+        final Future<void> loading = controller.replaceDataSource(file);
+        expect(controller.value.isInitialized, isFalse);
+        expect(controller.value.isPlaying, isFalse);
+        expect(controller.value.position, Duration.zero);
+        expect(controller.value.duration, Duration.zero);
+        expect(controller.httpHeaders, isEmpty);
+        expect(controller.formatHint, isNull);
+        expect(controller.dataSourceType, DataSourceType.file);
+        expect(fakeVideoPlayerPlatform.dataSources.last.uri, file.toString());
+        await expectLater(controller.replaceDataSource(_localhostUri), throwsStateError);
+        sendInitialized();
+        await loading;
+
+        expect(controller.value.isInitialized, isTrue);
+        expect(controller.value.duration, const Duration(seconds: 5));
+        expect(controller.value.size, const Size(300, 200));
+        expect(controller.value.volume, 0.5);
+        expect(controller.value.playbackSpeed, 1.5);
+        expect(controller.value.isLooping, isTrue);
+        expect(controller.value.isPlaying, isFalse);
+
+        final Future<void> next = controller.replaceDataSource(
+          _localhostUri,
+          httpHeaders: const <String, String>{'Authorization': 'new'},
+          formatHint: VideoFormat.hls,
+        );
+        sendInitialized();
+        await next;
+        expect(controller.dataSource, _localhostUri.toString());
+        expect(controller.dataSourceType, DataSourceType.network);
+        expect(controller.httpHeaders['Authorization'], 'new');
+        expect(controller.formatHint, VideoFormat.hls);
+        expect(controller.playerId, playerId);
+        expect(fakeVideoPlayerPlatform.nextPlayerId, 1);
+        expect(fakeVideoPlayerPlatform.calls, isNot(contains('dispose')));
+      });
+
+      test('leaves the source unchanged when replacement is unavailable', () async {
+        await expectLater(controller.replaceDataSource(_localhostUri), throwsStateError);
+        await controller.initialize();
+        fakeVideoPlayerPlatform.supportsReplacement = false;
+        expect(controller.isDataSourceReplacementSupported(), isFalse);
+        await expectLater(
+          controller.replaceDataSource(Uri.file('/new.mp4')),
+          throwsUnsupportedError,
+        );
+        expect(controller.dataSource, _localhostUri.toString());
+        expect(controller.value.isInitialized, isTrue);
+        expect(fakeVideoPlayerPlatform.calls, isNot(contains('replaceDataSource')));
+      });
+
+      test('ignores a pending seek from the previous source', () async {
+        await controller.initialize();
+        final seek = Completer<void>();
+        fakeVideoPlayerPlatform.seekCompleter = seek;
+        final Future<void> pending = controller.seekTo(const Duration(milliseconds: 500));
+        final Future<void> loading = controller.replaceDataSource(Uri.file('/new.mp4'));
+        sendInitialized();
+        await loading;
+        seek.complete();
+        await pending;
+        expect(controller.value.position, Duration.zero);
+      });
+
+      test('reports a platform failure before any new events arrive', () async {
+        await controller.initialize();
+        final error = PlatformException(code: 'VideoError', message: 'Invalid source');
+        fakeVideoPlayerPlatform.replacementError = error;
+        await expectLater(controller.replaceDataSource(_localhostUri), throwsA(same(error)));
+        expect(controller.value.errorDescription, error.message);
+      });
+
+      test('reports an error loading the new source', () async {
+        await controller.initialize();
+        final Future<void> loading = controller.replaceDataSource(Uri.file('/missing.mp4'));
+        final error = PlatformException(code: 'VideoError', message: 'File not found');
+        fakeVideoPlayerPlatform.streams[controller.playerId]!.addError(error);
+        await expectLater(loading, throwsA(same(error)));
+        expect(controller.value.errorDescription, error.message);
+      });
+
+      test('disposal completes a pending replacement with an error', () async {
+        await controller.initialize();
+        final Future<void> result = expectLater(
+          controller.replaceDataSource(Uri.file('/new.mp4')),
+          throwsStateError,
+        );
+        await controller.dispose();
+        await result;
+      });
     });
 
     test('contentUri', () async {
@@ -2068,6 +2202,21 @@ class FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   final Map<int, StreamController<VideoEvent>> streams = <int, StreamController<VideoEvent>>{};
   List<VideoPlayerOptions?> videoPlayerOptions = <VideoPlayerOptions?>[];
   bool forceInitError = false;
+  bool supportsReplacement = true;
+  PlatformException? replacementError;
+
+  @override
+  bool isDataSourceReplacementSupported() => supportsReplacement;
+
+  @override
+  Future<void> replaceDataSource(int playerId, DataSource dataSource) async {
+    calls.add('replaceDataSource');
+    if (replacementError != null) {
+      throw replacementError!;
+    }
+    dataSources.add(dataSource);
+  }
+
   int nextPlayerId = 0;
   final Map<int, Duration> _positions = <int, Duration>{};
   final Map<int, VideoPlayerWebOptions> webOptions = <int, VideoPlayerWebOptions>{};

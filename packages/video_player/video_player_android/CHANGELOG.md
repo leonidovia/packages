@@ -1,3 +1,7 @@
+## 2.14.0
+
+* Adds support for changing the video source without recreating the player.
+
 ## 2.13.0
 
 * Converts native implementation code to Kotlin.

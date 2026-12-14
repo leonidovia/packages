@@ -13,6 +13,17 @@ void main() {
     await expectLater(() => initialInstance.init(), throwsUnimplementedError);
   });
 
+  test('data source replacement is unsupported by default', () {
+    expect(initialInstance.isDataSourceReplacementSupported(), isFalse);
+    expect(
+      () => initialInstance.replaceDataSource(
+        1,
+        DataSource(sourceType: DataSourceType.network, uri: 'https://example.com/video.mp4'),
+      ),
+      throwsUnimplementedError,
+    );
+  });
+
   test('default implementation setWebOptions throws unimplemented', () async {
     await expectLater(
       () => initialInstance.setWebOptions(1, const VideoPlayerWebOptions()),

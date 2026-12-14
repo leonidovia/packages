@@ -25,6 +25,7 @@ import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import com.google.common.collect.ImmutableList;
 import io.flutter.plugins.videoplayer.platformview.PlatformViewExoPlayerEventListener;
@@ -213,6 +214,32 @@ public final class VideoPlayerTest {
     final Long position = videoPlayer.getBufferedPosition();
     assertEquals(bufferedPosition, position.longValue());
 
+    videoPlayer.dispose();
+  }
+
+  @Test
+  public void replaceDataSourceReusesPlayerAndInitializesOncePerSource() {
+    VideoPlayer videoPlayer = createVideoPlayer();
+    when(mockExoPlayer.getVideoFormat())
+        .thenReturn(new Format.Builder().setWidth(300).setHeight(200).build());
+    when(mockExoPlayer.getDuration()).thenReturn(1000L);
+    verify(mockExoPlayer).addListener(listenerCaptor.capture());
+    Player.Listener listener = listenerCaptor.getValue();
+    listener.onPlaybackStateChanged(Player.STATE_READY);
+    verify(mockEvents).onInitialized(300, 200, 1000L, 0);
+
+    MediaSource source = mock(MediaSource.class);
+    videoPlayer.replaceDataSource(source);
+    verify(mockExoPlayer).pause();
+    verify(mockExoPlayer).setMediaSource(source);
+    verify(mockExoPlayer, times(2)).prepare();
+    verify(mockExoPlayer, never()).release();
+
+    when(mockExoPlayer.getDuration()).thenReturn(2000L);
+    listener.onPlaybackStateChanged(Player.STATE_READY);
+    listener.onPlaybackStateChanged(Player.STATE_BUFFERING);
+    listener.onPlaybackStateChanged(Player.STATE_READY);
+    verify(mockEvents).onInitialized(300, 200, 2000L, 0);
     videoPlayer.dispose();
   }
 

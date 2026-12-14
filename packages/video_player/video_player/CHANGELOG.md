@@ -1,5 +1,6 @@
-## NEXT
+## 2.15.0
 
+* Adds `VideoPlayerController.replaceDataSource` to change videos on Android without recreating the player.
 * Updates README to reflect currently supported OS versions for the latest
   versions of the endorsed iOS and macOS platform implementations.
   * Applications built with older versions of Flutter will continue to

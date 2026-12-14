@@ -54,6 +54,27 @@ void main() {
       );
     });
 
+    testWidgets('replaces an asset with a local file on Android', (WidgetTester tester) async {
+      await controller.initialize();
+      expect(controller.isDataSourceReplacementSupported(), isTrue);
+      final Directory directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/Butterfly-209.webm');
+      final ByteData bytes = await rootBundle.load('assets/Butterfly-209.webm');
+      await file.writeAsBytes(bytes.buffer.asUint8List());
+      addTearDown(file.delete);
+
+      await controller.play();
+      await controller.replaceDataSource(file.uri);
+      expect(controller.value.isInitialized, isTrue);
+      expect(controller.value.isPlaying, isFalse);
+      expect(controller.value.position, Duration.zero);
+      expect(controller.value.duration, const Duration(seconds: 7, milliseconds: 544));
+
+      await controller.play();
+      await tester.pumpAndSettle(_playDuration);
+      expect(await controller.position, greaterThan(Duration.zero));
+    }, skip: kIsWeb || defaultTargetPlatform != TargetPlatform.android);
+
     testWidgets('live stream duration != 0', (WidgetTester tester) async {
       final networkController = VideoPlayerController.networkUrl(
         Uri.parse('https://flutter.github.io/assets-for-api-docs/assets/videos/hls/bee.m3u8'),

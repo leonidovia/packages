@@ -89,6 +89,60 @@ void main() {
   });
 
   group('AndroidVideoPlayer', () {
+    test('replaceDataSource sends the new options to the same player', () async {
+      final (AndroidVideoPlayer player, MockAndroidVideoPlayerApi api, _) = setUpMockPlayer(
+        playerId: 7,
+        textureId: 42,
+      );
+      addTearDown(() => player.dispose(7));
+      expect(player.isDataSourceReplacementSupported(), isTrue);
+      final source = DataSource(
+        sourceType: DataSourceType.network,
+        uri: 'https://example.com/video.m3u8',
+        formatHint: VideoFormat.hls,
+        httpHeaders: const <String, String>{'User-Agent': 'test'},
+      );
+      await player.replaceDataSource(7, source);
+
+      final options =
+          verify(api.replaceDataSource(7, captureAny)).captured.single as CreationOptions;
+      expect(options.uri, source.uri);
+      expect(options.formatHint, PlatformVideoFormat.hls);
+      expect(options.httpHeaders, source.httpHeaders);
+      expect(options.userAgent, 'test');
+      verifyNever(api.createForTextureView(any));
+      verifyNever(api.dispose(any));
+    });
+
+    testWidgets('replacement polls only the new source for buffering', (WidgetTester tester) async {
+      final (
+        AndroidVideoPlayer player,
+        _,
+        MockVideoPlayerInstanceApi api,
+        StreamController<PlatformVideoEvent> stream,
+      ) = setUpMockPlayerWithStream(
+        playerId: 7,
+      );
+      addTearDown(() => player.dispose(7));
+      final initialized = InitializationEvent(
+        duration: 1000,
+        width: 100,
+        height: 100,
+        rotationCorrection: 0,
+      );
+      stream.add(initialized);
+      await tester.pump();
+      await player.replaceDataSource(
+        7,
+        DataSource(sourceType: DataSourceType.file, uri: 'file:///new.mp4'),
+      );
+      stream.add(initialized);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      verify(api.getBufferedPosition()).called(1);
+      await stream.close();
+    });
+
     test('init', () async {
       final (AndroidVideoPlayer player, MockAndroidVideoPlayerApi api, _) = setUpMockPlayer(
         playerId: 1,

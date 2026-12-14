@@ -389,15 +389,17 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   /// for the video. Platforms that do not support the request view type will
   /// ignore this parameter.
   VideoPlayerController.asset(
-    this.dataSource, {
-    this.package,
+    String dataSource, {
+    String? package,
     Future<ClosedCaptionFile>? closedCaptionFile,
     this.videoPlayerOptions,
     this.viewType = platform_interface.VideoViewType.textureView,
   }) : _closedCaptionFileFuture = closedCaptionFile,
-       dataSourceType = platform_interface.DataSourceType.asset,
-       formatHint = null,
-       httpHeaders = const <String, String>{},
+       _dataSource = platform_interface.DataSource(
+         sourceType: platform_interface.DataSourceType.asset,
+         asset: dataSource,
+         package: package,
+       ),
        super(
          VideoPlayerValue(
            duration: Duration.zero,
@@ -421,15 +423,19 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   /// for the request to the [dataSource].
   @Deprecated('Use VideoPlayerController.networkUrl instead')
   VideoPlayerController.network(
-    this.dataSource, {
-    this.formatHint,
+    String dataSource, {
+    platform_interface.VideoFormat? formatHint,
     Future<ClosedCaptionFile>? closedCaptionFile,
     this.videoPlayerOptions,
-    this.httpHeaders = const <String, String>{},
+    Map<String, String> httpHeaders = const <String, String>{},
     this.viewType = platform_interface.VideoViewType.textureView,
   }) : _closedCaptionFileFuture = closedCaptionFile,
-       dataSourceType = platform_interface.DataSourceType.network,
-       package = null,
+       _dataSource = platform_interface.DataSource(
+         sourceType: platform_interface.DataSourceType.network,
+         uri: dataSource,
+         formatHint: formatHint,
+         httpHeaders: httpHeaders,
+       ),
        super(
          VideoPlayerValue(
            duration: Duration.zero,
@@ -449,15 +455,18 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   /// for the request to the [dataSource].
   VideoPlayerController.networkUrl(
     Uri url, {
-    this.formatHint,
+    platform_interface.VideoFormat? formatHint,
     Future<ClosedCaptionFile>? closedCaptionFile,
     this.videoPlayerOptions,
-    this.httpHeaders = const <String, String>{},
+    Map<String, String> httpHeaders = const <String, String>{},
     this.viewType = platform_interface.VideoViewType.textureView,
   }) : _closedCaptionFileFuture = closedCaptionFile,
-       dataSource = url.toString(),
-       dataSourceType = platform_interface.DataSourceType.network,
-       package = null,
+       _dataSource = platform_interface.DataSource(
+         sourceType: platform_interface.DataSourceType.network,
+         uri: url.toString(),
+         formatHint: formatHint,
+         httpHeaders: httpHeaders,
+       ),
        super(
          VideoPlayerValue(
            duration: Duration.zero,
@@ -474,13 +483,14 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     File file, {
     Future<ClosedCaptionFile>? closedCaptionFile,
     this.videoPlayerOptions,
-    this.httpHeaders = const <String, String>{},
+    Map<String, String> httpHeaders = const <String, String>{},
     this.viewType = platform_interface.VideoViewType.textureView,
   }) : _closedCaptionFileFuture = closedCaptionFile,
-       dataSource = Uri.file(file.absolute.path).toString(),
-       dataSourceType = platform_interface.DataSourceType.file,
-       package = null,
-       formatHint = null,
+       _dataSource = platform_interface.DataSource(
+         sourceType: platform_interface.DataSourceType.file,
+         uri: Uri.file(file.absolute.path).toString(),
+         httpHeaders: httpHeaders,
+       ),
        super(
          VideoPlayerValue(
            duration: Duration.zero,
@@ -503,11 +513,10 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
          'VideoPlayerController.contentUri is only supported on Android.',
        ),
        _closedCaptionFileFuture = closedCaptionFile,
-       dataSource = contentUri.toString(),
-       dataSourceType = platform_interface.DataSourceType.contentUri,
-       package = null,
-       formatHint = null,
-       httpHeaders = const <String, String>{},
+       _dataSource = platform_interface.DataSource(
+         sourceType: platform_interface.DataSourceType.contentUri,
+         uri: contentUri.toString(),
+       ),
        super(
          VideoPlayerValue(
            duration: Duration.zero,
@@ -516,28 +525,26 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
          ),
        );
 
-  /// The URI to the video file. This will be in different formats depending on
-  /// the [DataSourceType] of the original video.
-  final String dataSource;
+  platform_interface.DataSource _dataSource;
+
+  /// The asset name or URI of the current video.
+  String get dataSource => _dataSource.asset ?? _dataSource.uri!;
 
   /// HTTP headers used for the request to the [dataSource].
-  /// Only for [VideoPlayerController.network].
-  /// Always empty for other video types.
-  final Map<String, String> httpHeaders;
+  Map<String, String> get httpHeaders => _dataSource.httpHeaders;
 
   /// **Android only**. Will override the platform's generic file format
   /// detection with whatever is set here.
-  final platform_interface.VideoFormat? formatHint;
+  platform_interface.VideoFormat? get formatHint => _dataSource.formatHint;
 
-  /// Describes the type of data source this [VideoPlayerController]
-  /// is constructed with.
-  final platform_interface.DataSourceType dataSourceType;
+  /// The type of the current video source.
+  platform_interface.DataSourceType get dataSourceType => _dataSource.sourceType;
 
   /// Provide additional configuration options (optional). Like setting the audio mode to mix
   final platform_interface.VideoPlayerOptions? videoPlayerOptions;
 
   /// Only set for [asset] videos. The package that the asset was loaded from.
-  final String? package;
+  String? get package => _dataSource.package;
 
   /// The requested display mode for the video.
   ///
@@ -551,6 +558,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
   Timer? _timer;
   bool _isDisposed = false;
   Completer<void>? _creatingCompleter;
+  Completer<void>? _pendingReplacement;
   StreamSubscription<dynamic>? _eventSubscription;
   _VideoAppLifeCycleObserver? _lifeCycleObserver;
 
@@ -573,36 +581,8 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     _lifeCycleObserver?.initialize();
     _creatingCompleter = Completer<void>();
 
-    final platform_interface.DataSource dataSourceDescription;
-    switch (dataSourceType) {
-      case platform_interface.DataSourceType.asset:
-        dataSourceDescription = platform_interface.DataSource(
-          sourceType: platform_interface.DataSourceType.asset,
-          asset: dataSource,
-          package: package,
-        );
-      case platform_interface.DataSourceType.network:
-        dataSourceDescription = platform_interface.DataSource(
-          sourceType: platform_interface.DataSourceType.network,
-          uri: dataSource,
-          formatHint: formatHint,
-          httpHeaders: httpHeaders,
-        );
-      case platform_interface.DataSourceType.file:
-        dataSourceDescription = platform_interface.DataSource(
-          sourceType: platform_interface.DataSourceType.file,
-          uri: dataSource,
-          httpHeaders: httpHeaders,
-        );
-      case platform_interface.DataSourceType.contentUri:
-        dataSourceDescription = platform_interface.DataSource(
-          sourceType: platform_interface.DataSourceType.contentUri,
-          uri: dataSource,
-        );
-    }
-
     final creationOptions = platform_interface.VideoCreationOptions(
-      dataSource: dataSourceDescription,
+      dataSource: _dataSource,
       viewType: viewType,
       videoPlayerOptions: videoPlayerOptions,
     );
@@ -633,6 +613,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
 
       switch (event.eventType) {
         case platform_interface.VideoEventType.initialized:
+          final Completer<void> completer = _pendingReplacement ?? initializingCompleter;
           value = value.copyWith(
             duration: event.duration,
             size: event.size,
@@ -642,16 +623,16 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
             isCompleted: false,
           );
           assert(
-            !initializingCompleter.isCompleted,
+            !completer.isCompleted,
             'VideoPlayerController already initialized. This is typically a '
             'sign that an implementation of the VideoPlayerPlatform '
             '(${_videoPlayerPlatform.runtimeType}) has a bug and is sending '
-            'more than one initialized event per instance.',
+            'more than one initialized event per source.',
           );
-          if (initializingCompleter.isCompleted) {
+          if (completer.isCompleted) {
             throw StateError('VideoPlayerController already initialized');
           }
-          initializingCompleter.complete();
+          completer.complete();
           _applyLooping();
           _applyVolume();
           _applyPlayPause();
@@ -660,7 +641,15 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
           // position=value.duration. Instead of setting the values directly,
           // we use pause() and seekTo() to ensure the platform stops playing
           // and seeks to the last frame of the video.
-          pause().then((void pauseResult) => seekTo(value.duration));
+          if (_pendingReplacement != null && !value.isInitialized) {
+            break;
+          }
+          final platform_interface.DataSource source = _dataSource;
+          pause().then((void pauseResult) {
+            if (source == _dataSource) {
+              return seekTo(value.duration);
+            }
+          });
           value = value.copyWith(isCompleted: true);
         case platform_interface.VideoEventType.bufferingUpdate:
           value = value.copyWith(buffered: event.buffered);
@@ -687,8 +676,9 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
       final e = obj as PlatformException;
       value = VideoPlayerValue.erroneous(e.message!);
       _timer?.cancel();
-      if (!initializingCompleter.isCompleted) {
-        initializingCompleter.completeError(obj);
+      final Completer<void> completer = _pendingReplacement ?? initializingCompleter;
+      if (!completer.isCompleted) {
+        completer.completeError(obj);
       }
     }
 
@@ -696,6 +686,78 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
         .videoEventsFor(_playerId)
         .listen(eventListener, onError: errorListener);
     return initializingCompleter.future;
+  }
+
+  /// Whether [replaceDataSource] can be used on this platform.
+  ///
+  /// The Android implementation supports replacement. The other bundled
+  /// implementations do not yet support it.
+  bool isDataSourceReplacementSupported() {
+    return _videoPlayerPlatform.isDataSourceReplacementSupported();
+  }
+
+  /// Loads a new video without recreating the player or its view.
+  ///
+  /// [uri] can be a network URL, an absolute file URI or an Android content
+  /// URI. Headers, format hints and closed captions from the previous video
+  /// are not reused. Volume, looping and playback speed are preserved.
+  ///
+  /// The player pauses and [VideoPlayerValue.isInitialized] becomes false
+  /// while loading. The returned future completes when the new video is ready.
+  /// Call [play] to start playback.
+  ///
+  /// Throws [StateError] if the controller is not initialized or another
+  /// replacement is in progress. Throws [UnsupportedError] if
+  /// [isDataSourceReplacementSupported] returns false.
+  Future<void> replaceDataSource(
+    Uri uri, {
+    Map<String, String> httpHeaders = const <String, String>{},
+    platform_interface.VideoFormat? formatHint,
+  }) async {
+    if (_isDisposedOrNotInitialized || _pendingReplacement != null) {
+      throw StateError('The video player must be initialized before replacing its source.');
+    }
+    if (!isDataSourceReplacementSupported()) {
+      throw UnsupportedError('This platform does not support replacing the video source.');
+    }
+    final platform_interface.DataSourceType type = switch (uri.scheme) {
+      'file' => platform_interface.DataSourceType.file,
+      'content' => platform_interface.DataSourceType.contentUri,
+      _ => platform_interface.DataSourceType.network,
+    };
+    _dataSource = platform_interface.DataSource(
+      sourceType: type,
+      uri: uri.toString(),
+      httpHeaders: httpHeaders,
+      formatHint: formatHint,
+    );
+    final replacement = Completer<void>();
+    _pendingReplacement = replacement;
+    _timer?.cancel();
+    _closedCaptionFileFuture = null;
+    _closedCaptionFile = null;
+    _sortedCaptions = null;
+    value = VideoPlayerValue(
+      duration: Duration.zero,
+      isLooping: value.isLooping,
+      volume: value.volume,
+      playbackSpeed: value.playbackSpeed,
+      preventsDisplaySleepDuringVideoPlayback: value.preventsDisplaySleepDuringVideoPlayback,
+    );
+    try {
+      await Future.wait<void>(<Future<void>>[
+        replacement.future,
+        _videoPlayerPlatform.replaceDataSource(_playerId, _dataSource),
+      ], eagerError: true);
+    } on PlatformException catch (error) {
+      // The platform call itself can fail before an event is sent.
+      if (!_isDisposed && !value.hasError) {
+        value = VideoPlayerValue.erroneous(error.message ?? error.code);
+      }
+      rethrow;
+    } finally {
+      _pendingReplacement = null;
+    }
   }
 
   @override
@@ -708,6 +770,12 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
       await _creatingCompleter!.future;
       if (!_isDisposed) {
         _isDisposed = true;
+        final Completer<void>? replacement = _pendingReplacement;
+        if (replacement != null && !replacement.isCompleted) {
+          replacement.completeError(
+            StateError('The video player was disposed during replacement.'),
+          );
+        }
         _timer?.cancel();
         await _eventSubscription?.cancel();
         await _videoPlayerPlatform.dispose(_playerId);
@@ -780,7 +848,11 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
       return;
     }
     if (value.isPlaying) {
+      final platform_interface.DataSource source = _dataSource;
       await _videoPlayerPlatform.play(_playerId);
+      if (source != _dataSource) {
+        return;
+      }
 
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(milliseconds: 100), (Timer timer) async {
@@ -788,7 +860,7 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
           return;
         }
         final Duration? newPosition = await position;
-        if (newPosition == null) {
+        if (!timer.isActive || newPosition == null) {
           return;
         }
         _updatePosition(newPosition);
@@ -848,8 +920,11 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
     } else if (position < Duration.zero) {
       position = Duration.zero;
     }
+    final platform_interface.DataSource source = _dataSource;
     await _videoPlayerPlatform.seekTo(_playerId, position);
-    _updatePosition(position);
+    if (source == _dataSource) {
+      _updatePosition(position);
+    }
   }
 
   /// Sets the audio volume of [this].
@@ -961,7 +1036,11 @@ class VideoPlayerController extends ValueNotifier<VideoPlayerValue> {
 
   Future<void> _updateClosedCaptionWithFuture(Future<ClosedCaptionFile>? closedCaptionFile) async {
     if (closedCaptionFile != null) {
-      _closedCaptionFile = await closedCaptionFile;
+      final ClosedCaptionFile file = await closedCaptionFile;
+      if (closedCaptionFile != _closedCaptionFileFuture) {
+        return;
+      }
+      _closedCaptionFile = file;
 
       // Only sort if we haven't sorted yet (first initialization)
       _sortedCaptions ??= List<Caption>.from(_closedCaptionFile!.captions)

@@ -199,6 +199,7 @@ abstract class AndroidVideoPlayerApi {
   int createForPlatformView(CreationOptions options);
   // Creates a new player using a texture for rendering and returns its IDs.
   TexturePlayerIds createForTextureView(CreationOptions options);
+  void replaceDataSource(int playerId, CreationOptions options);
   void dispose(int playerId);
   void setMixWithOthers(bool mixWithOthers);
   String getLookupKeyForAsset(String asset, String? packageName);

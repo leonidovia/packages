@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import io.flutter.view.TextureRegistry.SurfaceProducer
 import kotlin.math.max
@@ -63,6 +64,14 @@ constructor(
       exoPlayer: ExoPlayer,
       surfaceProducer: SurfaceProducer?
   ): ExoPlayerEventListener
+
+  @OptIn(UnstableApi::class)
+  fun replaceDataSource(source: MediaSource) {
+    exoPlayer.pause()
+    exoPlayerEventListener?.resetInitialization()
+    exoPlayer.setMediaSource(source)
+    exoPlayer.prepare()
+  }
 
   override fun play() {
     exoPlayer.play()

@@ -90,6 +90,15 @@ class MockAndroidVideoPlayerApi extends _i1.Mock implements _i2.AndroidVideoPlay
           as _i4.Future<_i2.TexturePlayerIds>);
 
   @override
+  _i4.Future<void> replaceDataSource(int? playerId, _i2.CreationOptions? options) =>
+      (super.noSuchMethod(
+            Invocation.method(#replaceDataSource, [playerId, options]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
   _i4.Future<void> dispose(int? playerId) =>
       (super.noSuchMethod(
             Invocation.method(#dispose, [playerId]),

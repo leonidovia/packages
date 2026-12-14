@@ -1139,6 +1139,8 @@ interface AndroidVideoPlayerApi {
 
   fun createForTextureView(options: CreationOptions): TexturePlayerIds
 
+  fun replaceDataSource(playerId: Long, options: CreationOptions)
+
   fun dispose(playerId: Long)
 
   fun setMixWithOthers(mixWithOthers: Boolean)
@@ -1216,6 +1218,30 @@ interface AndroidVideoPlayerApi {
             val wrapped: List<Any?> =
                 try {
                   listOf(api.createForTextureView(optionsArg))
+                } catch (exception: Throwable) {
+                  MessagesPigeonUtils.wrapError(exception)
+                }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel =
+            BasicMessageChannel<Any?>(
+                binaryMessenger,
+                "dev.flutter.pigeon.video_player_android.AndroidVideoPlayerApi.replaceDataSource$separatedMessageChannelSuffix",
+                codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val playerIdArg = args[0] as Long
+            val optionsArg = args[1] as CreationOptions
+            val wrapped: List<Any?> =
+                try {
+                  api.replaceDataSource(playerIdArg, optionsArg)
+                  listOf(null)
                 } catch (exception: Throwable) {
                   MessagesPigeonUtils.wrapError(exception)
                 }

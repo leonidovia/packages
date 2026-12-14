@@ -60,6 +60,18 @@ abstract class VideoPlayerPlatform extends PlatformInterface {
     return create(options.dataSource);
   }
 
+  /// Whether this platform can change the video without recreating the player.
+  bool isDataSourceReplacementSupported() => false;
+
+  /// Pauses [playerId] and replaces its current video with [dataSource].
+  ///
+  /// The player keeps its view and event stream. Implementations must send
+  /// a new [VideoEventType.initialized] event when the video is ready, or
+  /// report an error on the stream if loading fails.
+  Future<void> replaceDataSource(int playerId, DataSource dataSource) {
+    throw UnimplementedError('replaceDataSource() has not been implemented.');
+  }
+
   /// Returns a Stream of [VideoEventType]s.
   Stream<VideoEvent> videoEventsFor(int playerId) {
     throw UnimplementedError('videoEventsFor() has not been implemented.');
@@ -370,7 +382,8 @@ class VideoEvent {
 enum VideoEventType {
   /// The video has been initialized.
   ///
-  /// A maximum of one event of this type may be emitted per instance.
+  /// A maximum of one event of this type may be emitted on creation and
+  /// after each call to [VideoPlayerPlatform.replaceDataSource].
   initialized,
 
   /// The playback has ended.

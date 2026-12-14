@@ -74,8 +74,41 @@ class AndroidVideoPlayer extends VideoPlayerPlatform {
 
   @override
   Future<int?> createWithOptions(VideoCreationOptions options) async {
-    final DataSource dataSource = options.dataSource;
+    final CreationOptions pigeonCreationOptions = await _creationOptions(
+      options.dataSource,
+      backBufferDurationMs: options.videoPlayerOptions?.backBufferDurationMs,
+    );
 
+    final int playerId;
+    final VideoPlayerViewState state;
+    switch (options.viewType) {
+      case VideoViewType.textureView:
+        final TexturePlayerIds ids = await _api.createForTextureView(pigeonCreationOptions);
+        playerId = ids.playerId;
+        state = VideoPlayerTextureViewState(textureId: ids.textureId);
+      case VideoViewType.platformView:
+        playerId = await _api.createForPlatformView(pigeonCreationOptions);
+        state = const VideoPlayerPlatformViewState();
+    }
+    ensurePlayerInitialized(playerId, state);
+
+    return playerId;
+  }
+
+  @override
+  bool isDataSourceReplacementSupported() => true;
+
+  @override
+  Future<void> replaceDataSource(int playerId, DataSource dataSource) async {
+    final CreationOptions options = await _creationOptions(dataSource);
+    _playerWith(id: playerId).resetBuffering();
+    await _api.replaceDataSource(playerId, options);
+  }
+
+  Future<CreationOptions> _creationOptions(
+    DataSource dataSource, {
+    int? backBufferDurationMs,
+  }) async {
     String? uri;
     PlatformVideoFormat? formatHint;
     final Map<String, String> httpHeaders = dataSource.httpHeaders;
@@ -96,30 +129,15 @@ class AndroidVideoPlayer extends VideoPlayerPlatform {
         uri = dataSource.uri;
     }
     if (uri == null) {
-      throw ArgumentError('Unable to construct a video asset from $options');
+      throw ArgumentError('Unable to construct a video asset from $dataSource');
     }
-    final pigeonCreationOptions = CreationOptions(
+    return CreationOptions(
       uri: uri,
       httpHeaders: httpHeaders,
       userAgent: userAgent,
       formatHint: formatHint,
-      backBufferDurationMs: options.videoPlayerOptions?.backBufferDurationMs,
+      backBufferDurationMs: backBufferDurationMs,
     );
-
-    final int playerId;
-    final VideoPlayerViewState state;
-    switch (options.viewType) {
-      case VideoViewType.textureView:
-        final TexturePlayerIds ids = await _api.createForTextureView(pigeonCreationOptions);
-        playerId = ids.playerId;
-        state = VideoPlayerTextureViewState(textureId: ids.textureId);
-      case VideoViewType.platformView:
-        playerId = await _api.createForPlatformView(pigeonCreationOptions);
-        state = const VideoPlayerPlatformViewState();
-    }
-    ensurePlayerInitialized(playerId, state);
-
-    return playerId;
   }
 
   // Returns the user agent to use with ExoPlayer for the given headers.
@@ -336,6 +354,7 @@ class _PlayerInstance {
   bool _isDisposed = false;
   Timer? _bufferPollingTimer;
   int _lastBufferPosition = -1;
+  int _sourceGeneration = 0;
   bool _isBuffering = false;
   Completer<void>? _audioTrackSelectionCompleter;
   Completer<void>? _videoTrackSelectionCompleter;
@@ -493,6 +512,13 @@ class _PlayerInstance {
     await _eventSubscription.cancel();
   }
 
+  void resetBuffering() {
+    _sourceGeneration++;
+    _bufferPollingTimer?.cancel();
+    _lastBufferPosition = -1;
+    _isBuffering = false;
+  }
+
   void _setBuffering(bool buffering) {
     if (buffering != _isBuffering) {
       _isBuffering = buffering;
@@ -504,8 +530,9 @@ class _PlayerInstance {
       );
       // Trigger an extra buffer position check, so that clients have an
       // accurate reporting of the current buffering state.
+      final int generation = _sourceGeneration;
       _api.getBufferedPosition().then((int position) {
-        if (!_isDisposed) {
+        if (!_isDisposed && generation == _sourceGeneration) {
           _updateBufferPosition(position);
         }
       });
@@ -542,7 +569,7 @@ class _PlayerInstance {
         // event to listen to.
         _bufferPollingTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) async {
           final int position = await _api.getBufferedPosition();
-          if (!_isDisposed) {
+          if (timer.isActive) {
             _updateBufferPosition(position);
           }
         });
